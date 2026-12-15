@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CraftCheck — AI Quality Inspection for Handmade Products</title>
+  <meta name="description" content="Smartphone-based AI quality inspection for handmade candles.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%23b8651f%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◉</span>
+      <div>
+        <h1>CraftCheck</h1>
+        <p>AI quality inspection for handmade candles</p>
+      </div>
+    </div>
+    <div id="model-badge" class="badge">No model yet</div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="inspect" role="tab">Inspect</button>
+    <button class="tab" data-tab="dataset" role="tab">Dataset</button>
+    <button class="tab" data-tab="train" role="tab">Train</button>
+    <button class="tab" data-tab="review" role="tab">Review <span id="review-count" class="count"></span></button>
+    <button class="tab" data-tab="settings" role="tab">Settings</button>
+  </nav>
+
+  <main>
+    <!-- ============ INSPECT ============ -->
+    <section id="tab-inspect" class="panel active">
+      <div class="card">
+        <h2>Inspect a product</h2>
+        <p class="muted">Take a photo of one candle on a plain background, or upload an existing photo.</p>
+        <label class="dropzone" id="inspect-drop">
+          <input type="file" id="inspect-file" accept="image/*" capture="environment" hidden>
+          <span class="drop-icon" aria-hidden="true">📷</span>
+          <span><strong>Take photo</strong> or choose an image</span>
+        </label>
+        <div id="inspect-status" class="status"></div>
+      </div>
+
+      <div id="result" class="card result hidden">
+        <div class="result-head">
+          <div id="verdict" class="verdict"></div>
+          <div class="result-meta" id="result-meta"></div>
+        </div>
+        <div class="meter" aria-label="Probability of defect">
+          <div class="zone zone-ok" id="zone-ok"></div>
+          <div class="zone zone-review" id="zone-review"></div>
+          <div class="zone zone-bad" id="zone-bad"></div>
+          <div class="needle" id="needle"></div>
+        </div>
+        <div class="meter-labels"><span>Acceptable</span><span>Needs review</span><span>Defective</span></div>
+
+        <div class="viewer">
+          <div class="toggle">
+            <button class="seg active" data-view="photo">Photo</button>
+            <button class="seg" data-view="heatmap">Heatmap</button>
+          </div>
+          <img id="result-img" alt="Inspected product">
+          <p class="muted small">The heatmap (CAM) shows regions that pushed the model toward “defective”. It shows model attention, not exact defect boundaries.</p>
+        </div>
+
+        <div class="feedback">
+          <p><strong>Was this right?</strong> Your answer is added to the dataset for the next training round.</p>
+          <div class="btn-row">
+            <button class="btn ok" data-fb="acceptable">It’s acceptable</button>
+            <button class="btn bad" data-fb="defective">It’s defective</button>
+          </div>
+          <div id="feedback-status" class="status"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Recent inspections</h3>
+        <div id="recent" class="thumbs"></div>
+      </div>
+    </section>
+
+    <!-- ============ DATASET ============ -->
+    <section id="tab-dataset" class="panel">
+      <div class="card">
+        <h2>Add training photos</h2>
+        <p class="muted">Photograph examples of good and defective candles. Give all photos of the same physical candle the same <em>Product ID</em> so they stay together in one split (train / validation / test).</p>
+        <form id="upload-form">
+          <div class="field">
+            <span class="label">Label</span>
+            <div class="toggle" id="label-toggle">
+              <button type="button" class="seg active" data-label="acceptable">Acceptable</button>
+              <button type="button" class="seg" data-label="defective">Defective</button>
+            </div>
+          </div>
+          <label class="field">
+            <span class="label">Product ID (optional)</span>
+            <input type="text" id="product-id" placeholder="e.g. candle-012" maxlength="80">
+          </label>
+          <label class="field">
+            <span class="label">Photos</span>
+            <input type="file" id="upload-files" accept="image/*" multiple>
+          </label>
+          <button class="btn primary" type="submit">Upload photos</button>
+          <div id="upload-status" class="status"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Dataset summary</h3>
+        <table class="table" id="counts"></table>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>Photos</h3>
+          <select id="gallery-filter">
+            <option value="">All</option>
+            <option value="acceptable">Acceptable</option>
+            <option value="defective">Defective</option>
+          </select>
+        </div>
+        <div id="gallery" class="gallery"></div>
+      </div>
+    </section>
+
+    <!-- ============ TRAIN ============ -->
+    <section id="tab-train" class="panel">
+      <div class="card">
+        <h2>Train &amp; evaluate</h2>
+        <p class="muted">Trains a classification head on MobileNetV2 features (transfer learning with a frozen backbone). The regularization strength is chosen on the validation set; the test set is only used for the final scores.</p>
+        <button class="btn primary" id="train-btn">Train new model</button>
+        <div id="train-status" class="status"></div>
+      </div>
+      <div class="card" id="metrics-card">
+        <h3>Latest model</h3>
+        <div id="metrics"></div>
+      </div>
+      <div class="card">
+        <h3>Model history</h3>
+        <div id="history"></div>
+      </div>
+    </section>
+
+    <!-- ============ REVIEW ============ -->
+    <section id="tab-review" class="panel">
+      <div class="card">
+        <h2>Review queue</h2>
+        <p class="muted">Inspections the model was least sure about come first (uncertainty sampling). Labeling them improves the next model the most.</p>
+        <div id="review-list" class="review-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section id="tab-settings" class="panel">
+      <div class="card">
+        <h2>Decision thresholds</h2>
+        <p class="muted">p = probability of “defective”. Below T<sub>low</sub> → Acceptable, above T<sub>high</sub> → Defective, in between → Needs manual review.</p>
+        <label class="field">
+          <span class="label">T<sub>low</sub>: <output id="tlow-out"></output></span>
+          <input type="range" id="tlow" min="0" max="1" step="0.01">
+        </label>
+        <label class="field">
+          <span class="label">T<sub>high</sub>: <output id="thigh-out"></output></span>
+          <input type="range" id="thigh" min="0" max="1" step="0.01">
+        </label>
+        <button class="btn primary" id="save-thresholds">Save thresholds</button>
+        <div id="settings-status" class="status"></div>
+      </div>
+      <div class="card" id="admin-card">
+        <h2>Admin key</h2>
+        <p class="muted">Uploading photos, training, giving feedback and changing settings need the admin key set on the server. It is saved in this browser only.</p>
+        <label class="field">
+          <span class="label">Key</span>
+          <input type="password" id="admin-key" autocomplete="off">
+        </label>
+        <button class="btn" id="save-key">Save key</button>
+        <div id="key-status" class="status"></div>
+      </div>
+      <div class="card">
+        <h3>About</h3>
+        <p class="muted small">CraftCheck — ALP Artificial Intelligence, Team 10, Universitas Ciputra. Backbone: MobileNetV2 pretrained on ImageNet (ONNX). Predictions support, and do not replace, human quality inspection.</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
