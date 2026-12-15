@@ -8,7 +8,7 @@ on:
 
 env:
   # Server details (not secret). Change here if the site moves.
-  SSH_HOST: 103.103.138.163
+  SSH_HOST: hgalih.my.id   # public address (CloudPanel shows the internal IP)
   SSH_USER: cloudcomp-ai
   DEPLOY_PATH: /home/cloudcomp-ai/htdocs/ai.cloudcomp.my.id
   APP_PORT: "18765"   # must match proxy_pass in the CloudPanel vhost
