@@ -1,0 +1,1 @@
+"""CraftCheck application package."""
