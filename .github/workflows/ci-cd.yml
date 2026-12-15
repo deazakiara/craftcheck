@@ -1,0 +1,96 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Server details (not secret). Change here if the site moves.
+  SSH_HOST: 103.103.138.163
+  SSH_USER: cloudcomp-ai
+  DEPLOY_PATH: /home/cloudcomp-ai/htdocs/ai.cloudcomp.my.id
+  APP_PORT: "18765"   # must match proxy_pass in the CloudPanel vhost
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt onnx
+      - name: Download MobileNetV2 backbone
+        run: python scripts/prepare_backbone.py
+      - name: Run tests
+        run: pytest -q
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download MobileNetV2 backbone
+        run: |
+          pip install onnx
+          python scripts/prepare_backbone.py
+
+      - name: Check deploy secrets
+        env:
+          PASS: ${{ secrets.SSH_PASSWORD }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          ADMIN: ${{ secrets.CRAFTCHECK_ADMIN_KEY }}
+        run: |
+          if [ -z "$PASS" ] && [ -z "$KEY" ]; then
+            echo "::error::Add secret SSH_PASSWORD (or SSH_PRIVATE_KEY) in Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          if [ -z "$ADMIN" ]; then
+            echo "::warning::CRAFTCHECK_ADMIN_KEY is not set: anyone can upload photos and train."
+          fi
+
+      - name: Copy files to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ env.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          username: ${{ env.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: "app,models,scripts,requirements.txt"
+          target: ${{ env.DEPLOY_PATH }}
+          overwrite: true
+
+      - name: Write config, install and restart app
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          ADMIN_KEY: ${{ secrets.CRAFTCHECK_ADMIN_KEY }}
+        with:
+          host: ${{ env.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          username: ${{ env.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          envs: ADMIN_KEY
+          command_timeout: 20m
+          script: |
+            set -e
+            cd "${{ env.DEPLOY_PATH }}"
+            umask 077
+            {
+              echo "CRAFTCHECK_PORT=${{ env.APP_PORT }}"
+              echo "CRAFTCHECK_DATA_DIR=$HOME/craftcheck-data"
+              echo "CRAFTCHECK_ADMIN_KEY=$ADMIN_KEY"
+            } > "$HOME/.craftcheck.env"
+            rm -f .env
+            bash scripts/server_deploy.sh
