@@ -22,7 +22,7 @@ MAX_UPLOAD_MB = 10
 MAX_SAVED_SIDE = 1024   # photos are downscaled to this before saving
 
 # Confidence-based decision rule (proposal section 2.2.2 F)
-DEFAULT_T_LOW = 0.30
+DEFAULT_T_LOW = 0.10
 DEFAULT_T_HIGH = 0.70
 
 # Product-level split (proposal section 2.2.1): 70 / 15 / 15

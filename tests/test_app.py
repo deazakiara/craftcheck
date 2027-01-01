@@ -1,6 +1,5 @@
 """End-to-end test: upload synthetic photos, train, inspect, give feedback."""
 import io
-import os
 import random
 import sys
 from pathlib import Path
@@ -14,11 +13,23 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
-    os.environ["CRAFTCHECK_DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
-    os.environ["CRAFTCHECK_ADMIN_KEY"] = "test-key"
-    from fastapi.testclient import TestClient
-    from app.main import app
-    return TestClient(app)
+    # Other test modules may have imported config before this fixture runs.
+    root = tmp_path_factory.mktemp("data")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("CRAFTCHECK_DATA_DIR", str(root))
+        patch.setenv("CRAFTCHECK_ADMIN_KEY", "test-key")
+        from fastapi.testclient import TestClient
+        from app import config, main, storage
+        for field, subdir in (("IMAGE_DIR", "images"), ("INSPECT_DIR", "inspections"),
+                              ("MODEL_DIR", "heads")):
+            (root / subdir).mkdir(exist_ok=True)
+            patch.setattr(config, field, root / subdir)
+        patch.setattr(config, "DB_PATH", root / "craftcheck.db")
+        patch.setattr(config, "ADMIN_KEY", "test-key")
+        patch.setattr(main, "_head", None)
+        storage.init()
+        with TestClient(main.app) as c:
+            yield c
 
 
 ADMIN = {"X-Admin-Key": "test-key"}
@@ -70,7 +81,16 @@ def test_full_flow(client):
     assert r.status_code == 200, r.text
     m = r.json()
     assert m["train"]["accuracy"] > 0.8
+    assert m["screening"] is True
+    assert m["train"]["n"] == m["augmentation"]["originals"] == sum(counts["train"].values())
+    assert m["augmentation"]["examples"] == 8 * m["train"]["n"]
+    assert m["test"]["n"] == sum(counts["test"].values())
     assert m["version"] == 1
+    policy = m["acceptance"]
+    assert policy["cap"] in (.01, .02, .05, .10)
+    status = client.get("/api/status").json()
+    assert status["model"]["metrics"]["acceptance"] == policy
+    assert status["thresholds"]["effective_t_low"] == policy["cap"]
 
     r = client.post("/api/inspect",
                     files={"file": ("c.jpg", jpg(candle(rng, "crack")), "image/jpeg")})
@@ -78,6 +98,7 @@ def test_full_flow(client):
     out = r.json()
     assert 0 <= out["probability_defective"] <= 1
     assert out["zone"] in ("acceptable", "defective", "review")
+    assert out["thresholds"] == {"t_low": policy["cap"], "t_high": .70}
     assert out["heatmap"].startswith("data:image/png;base64,")
     assert client.get(out["image_url"]).status_code == 200
 
@@ -102,5 +123,9 @@ def test_media_path_traversal(client):
 def test_settings_validation(client):
     assert client.put("/api/settings", headers=ADMIN,
                       json={"t_low": 0.8, "t_high": 0.2}).status_code == 400
-    assert client.put("/api/settings", headers=ADMIN,
-                      json={"t_low": 0.25, "t_high": 0.75}).status_code == 200
+    saved = client.put("/api/settings", headers=ADMIN,
+                       json={"t_low": 0.25, "t_high": 0.75})
+    assert saved.status_code == 200
+    assert saved.json()["t_low"] == .25
+    assert saved.json()["effective_t_low"] <= .10
+    assert client.get("/api/status").json()["thresholds"] == saved.json()

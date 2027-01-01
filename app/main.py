@@ -2,14 +2,16 @@
 
 Run locally:  uvicorn app.main:app --reload
 """
+import io
 import re
 import threading
 import time
 import uuid
 
+import numpy as np
 from fastapi import (Depends, FastAPI, File, Form, Header, HTTPException,
                      UploadFile)
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -46,6 +48,18 @@ def thresholds():
             storage.get_setting("t_high", config.DEFAULT_T_HIGH))
 
 
+def decision_thresholds(head):
+    low, high = thresholds()
+    return classifier.effective_low(head, low), high
+
+
+def threshold_status(head):
+    low, high = thresholds()
+    return {"t_low": low, "t_high": high,
+            "model_cap": classifier.effective_low(head, 1.0),
+            "effective_t_low": classifier.effective_low(head, low)}
+
+
 def require_admin(x_admin_key: str = Header(default="")):
     if config.ADMIN_KEY and x_admin_key != config.ADMIN_KEY:
         raise HTTPException(401, "Admin key required for this action")
@@ -54,10 +68,24 @@ def require_admin(x_admin_key: str = Header(default="")):
 SAFE_NAME = re.compile(r"^[0-9a-f]{32}\.jpg$")
 
 
-def save_photo(img, folder) -> str:
-    name = uuid.uuid4().hex + ".jpg"
-    vision.shrink(img).save(folder / name, "JPEG", quality=90)
-    return name
+@app.exception_handler(storage.DatasetConflict)
+async def dataset_conflict(_request, exc):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+def photo_bytes(img) -> bytes:
+    buf = io.BytesIO()
+    vision.shrink(img).save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
+def prepare_photo(img, jpeg, label, product_id):
+    key = storage.photo_key(jpeg)
+    product_id = storage.product_for(key, product_id)
+    net = backbone()
+    features = vision.embedding(net.feature_map(img))
+    augmented = net.augment(img) if storage.split_for(product_id) == "train" else None
+    return storage.LabeledPhoto(jpeg, key, label, product_id, features, augmented)
 
 
 async def read_image(file: UploadFile):
@@ -72,13 +100,12 @@ async def read_image(file: UploadFile):
 @app.get("/api/status")
 def status():
     latest = storage.latest_model()
-    t_low, t_high = thresholds()
     return {
         "dataset": storage.dataset_counts(),
         "model": None if latest is None else {
             "version": latest["version"], "created_at": latest["created_at"],
             "metrics": storage.list_models()[0]["metrics"]},
-        "thresholds": {"t_low": t_low, "t_high": t_high},
+        "thresholds": threshold_status(current_head()),
         "admin_required": bool(config.ADMIN_KEY),
     }
 
@@ -90,22 +117,19 @@ def auth_check():
 
 # --------------------------------------------------------------- dataset
 @app.post("/api/images", dependencies=[Depends(require_admin)])
-async def upload_images(label: str = Form(...), product_id: str = Form(""),
+async def upload_images(label: str = Form(...), product_id: str = Form("", max_length=80),
                         files: list[UploadFile] = File(...)):
     if label not in classifier.LABELS:
         raise HTTPException(400, "label must be 'acceptable' or 'defective'")
-    product_id = product_id.strip()[:80]
-    added = []
+    photos = []
     for f in files:
         img = await read_image(f)
-        image_id = uuid.uuid4().hex
-        feats = vision.embedding(backbone().feature_map(img))
-        name = save_photo(img, config.IMAGE_DIR)
-        # No product ID -> each photo is treated as its own product.
-        split = storage.add_image(image_id, name, label,
-                                  product_id or f"photo-{image_id}", feats)
-        added.append({"id": image_id, "split": split, "filename": name})
-    return {"added": added, "dataset": storage.dataset_counts()}
+        issue = vision.quality_issue(img)
+        if issue:
+            raise HTTPException(400, f"{f.filename}: {issue}")
+        photos.append(prepare_photo(img, photo_bytes(img), label, product_id.strip()))
+    added, skipped = storage.add_images(photos)
+    return {"added": added, "skipped": skipped, "dataset": storage.dataset_counts()}
 
 
 @app.get("/api/images")
@@ -124,21 +148,53 @@ def delete_image(image_id: str):
 
 
 # -------------------------------------------------------------- training
+def training_data():
+    """Keep originals and their variants aligned, including pre-upgrade rows."""
+    rows = storage.training_rows()
+    if not rows:
+        raise classifier.NotEnoughData("Add training photos of acceptable and defective products first.")
+    originals, variants, labels = [], [], []
+    for row in rows:
+        base = np.frombuffer(row["features"], dtype=np.float32)
+        if row["augmented"] is None:
+            # Migrated records have only the original embedding and a saved JPEG.
+            try:
+                with vision.Image.open(config.IMAGE_DIR / row["filename"]) as photo:
+                    extra = backbone().augment(photo.convert("RGB"))
+            except OSError as exc:
+                raise classifier.NotEnoughData(
+                    f"Cannot read training image {row['id']}. Replace it and retry.") from exc
+            storage.cache_augmentation(row["id"], extra)
+        else:
+            extra = np.frombuffer(row["augmented"], dtype=np.float32).reshape(
+                len(vision.VARIANTS), base.size)
+        originals.append(base)
+        variants.append(extra)
+        labels.append(classifier.LABELS.index(row["label"]))
+    return np.stack(originals), np.array(labels), np.stack(variants, axis=1)
+
+
 @app.post("/api/train", dependencies=[Depends(require_admin)])
 def train():
     if not _lock.acquire(blocking=False):
         raise HTTPException(409, "Training is already running")
     try:
-        X_tr, y_tr = storage.load_split("train")
         X_va, y_va = storage.load_split("val")
         X_te, y_te = storage.load_split("test")
         try:
-            head, c = classifier.train(X_tr, y_tr, X_va, y_va)
+            X_tr, y_tr, augmented = training_data()
+            head, c = classifier.train(X_tr, y_tr, X_va, y_va, augmented=augmented)
         except classifier.NotEnoughData as exc:
             raise HTTPException(400, str(exc)) from exc
 
         result = classifier.summarize(head, {
             "train": (X_tr, y_tr), "validation": (X_va, y_va), "test": (X_te, y_te)})
+        result["augmentation"] = {
+            "originals": len(y_tr), "examples": len(y_tr) * (1 + len(vision.VARIANTS)),
+            "variants": list(vision.VARIANTS)}
+        result["screening"] = True
+        result["acceptance"] = classifier.acceptance_summary(head, X_va, y_va)
+        result["test_unsupported"] = int((~head.supported(X_te)).sum())
         # Average end-to-end inference time on a dummy photo (backbone + head)
         dummy = vision.Image.new("RGB", (640, 480), (200, 190, 170))
         result["inference_ms"] = round(classifier.time_inference(
@@ -159,26 +215,47 @@ def models():
 
 
 # ------------------------------------------------------------ inspection
+def declined(zone, message, version):
+    """A retake or an unfamiliar subject has no score or feedback record."""
+    return {"zone": zone, "message": message, "model_version": version,
+            "needs_review": False, "predicted": None, "confidence": None,
+            "probability_defective": None}
+
+
 @app.post("/api/inspect")
-async def inspect(file: UploadFile = File(...)):
+async def inspect(file: UploadFile = File(...), product_id: str = Form("", max_length=80)):
     head = current_head()
     if head is None:
         raise HTTPException(409, "No model trained yet. Add photos and train first.")
     img = await read_image(file)
     t0 = time.perf_counter()
+    issue = vision.quality_issue(img)
+    if issue:
+        return declined("retake", issue, head.version)
     fmap = backbone().feature_map(img)
-    p = float(head.prob(vision.embedding(fmap)[None])[0])
+    features = vision.embedding(fmap)[None]
+    if not head.supported(features)[0]:
+        return declined("unsupported",
+                        "This photo looks unlike the training examples. Check the product "
+                        "and try a similar angle and background.", head.version)
+    p = float(head.prob(features)[0])
     ms = (time.perf_counter() - t0) * 1000
-    decision = classifier.decide(p, *thresholds())
+    low, high = decision_thresholds(head)
+    decision = classifier.decide(p, low, high)
+    decision["thresholds"] = {"t_low": low, "t_high": high}
 
     insp_id = uuid.uuid4().hex
-    name = save_photo(img, config.INSPECT_DIR)
+    name = insp_id + ".jpg"
+    jpeg = photo_bytes(img)
+    key = storage.photo_key(jpeg)
+    product_id = storage.product_for(key, product_id.strip())
     storage.add_inspection({
         "id": insp_id, "filename": name, "probability": p,
         "predicted": decision["predicted"], "zone": decision["zone"],
         "model_version": head.version, "inference_ms": ms,
-        "created_at": storage.now()})
+        "created_at": storage.now(), "product_id": product_id}, jpeg)
     return {"id": insp_id, **decision, "inference_ms": round(ms, 1),
+            "product_id": product_id, "product_id_generated": product_id == key,
             "model_version": head.version,
             "heatmap": vision.heatmap_overlay(img, head.cam(fmap)),
             "image_url": f"/media/inspections/{name}"}
@@ -186,6 +263,7 @@ async def inspect(file: UploadFile = File(...)):
 
 class Feedback(BaseModel):
     label: str = Field(pattern="^(acceptable|defective)$")
+    product_id: str = Field(default="", max_length=80)
 
 
 @app.post("/api/inspections/{insp_id}/feedback",
@@ -197,19 +275,29 @@ def feedback(insp_id: str, body: Feedback):
         raise HTTPException(404, "Inspection not found")
     if insp["feedback_label"]:
         raise HTTPException(409, "Feedback already recorded")
-    img = vision.Image.open(config.INSPECT_DIR / insp["filename"]).convert("RGB")
-    feats = vision.embedding(backbone().feature_map(img))
-    name = save_photo(img, config.IMAGE_DIR)
-    split = storage.add_image(uuid.uuid4().hex, name, body.label,
-                              f"inspection-{insp_id}", feats, source="feedback")
-    storage.set_feedback(insp_id, body.label)
-    return {"ok": True, "split": split,
+    # Reuse the original inspection JPEG so a correction does not introduce a
+    # second JPEG encoding or a second dataset entry for this photo.
+    jpeg = (config.INSPECT_DIR / insp["filename"]).read_bytes()
+    recorded = insp["product_id"]
+    requested = body.product_id.strip()
+    if requested and recorded and recorded not in (requested, storage.photo_key(jpeg)):
+        raise HTTPException(409, "This inspection already has a different product ID.")
+    img = vision.load_image(jpeg)
+    photo = prepare_photo(img, jpeg, body.label, requested or recorded or "")
+    added, skipped = storage.add_images([photo], inspection_id=insp_id)
+    return {"ok": True, "split": (added or skipped)[0]["split"],
+            "product_id": photo.product_id, "added": bool(added),
             "was_correct": body.label == insp["predicted"]}
 
 
 @app.get("/api/review")
 def review():
     return storage.review_queue()
+
+
+@app.get("/api/review/count")
+def review_count():
+    return {"pending": storage.pending_review_count()}
 
 
 @app.get("/api/inspections")
@@ -225,11 +313,11 @@ class Thresholds(BaseModel):
 
 @app.put("/api/settings", dependencies=[Depends(require_admin)])
 def update_settings(body: Thresholds):
-    if body.t_low > body.t_high:
-        raise HTTPException(400, "t_low must be <= t_high")
+    if body.t_low >= body.t_high:
+        raise HTTPException(400, "The acceptance limit must be below the flag threshold.")
     storage.set_setting("t_low", body.t_low)
     storage.set_setting("t_high", body.t_high)
-    return {"t_low": body.t_low, "t_high": body.t_high}
+    return threshold_status(current_head())
 
 
 # ----------------------------------------------------------------- media

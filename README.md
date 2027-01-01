@@ -15,7 +15,7 @@ User bisa mengoreksi prediksi, dan koreksi itu masuk ke dataset untuk training b
 | 2.2.2 B Transfer learning | Backbone **MobileNetV2 pretrained ImageNet** (ONNX) + classification head (1 neuron sigmoid, binary cross-entropy, class weight balanced). C dipilih dari validation set |
 | 2.2.2 C Baseline | `training/train_keras.py --model baseline` (simple CNN from scratch) |
 | 2.2.2 E Active learning | Feedback "It's acceptable / It's defective" + **Review queue** (uncertainty sampling: p paling dekat 0.5 di atas) |
-| 2.2.2 F Decision rule | p ≤ T_low → Acceptable, p ≥ T_high → Defective, di antaranya → Needs review (default 0.30 / 0.70, bisa diubah di Settings) |
+| 2.2.2 F Decision rule | Skor sampai batas persetujuan efektif → Acceptable, mulai T_high → Defective, di antaranya → Needs review. Pengaturan awal 0,10 / 0,70. |
 | 2.2.2 G Prediction output | Class, confidence, inference time, **heatmap (CAM)** |
 | 2.3 Evaluation | Accuracy, precision, recall, F1, confusion matrix, inference time per split |
 
@@ -68,6 +68,59 @@ Test: `pytest -q`
 | `CRAFTCHECK_DATA_DIR` | `./data` | Lokasi foto, database SQLite, model hasil training |
 | `CRAFTCHECK_ADMIN_KEY` | *(kosong)* | Kalau diisi, upload/train/feedback/settings butuh key ini (diisi di tab Settings) |
 | `CRAFTCHECK_PORT` | `18765` | Port app di server (dipakai `server_deploy.sh`) |
+
+## Pemeriksaan foto dan pelatihan
+
+Setelah memperbarui aplikasi, **latih model sekali lagi** untuk mengaktifkan
+augmentasi dan pemeriksaan kemiripan produk. Model lama tetap bisa dibuka.
+Pemeriksaan kualitas foto langsung aktif. Aplikasi menambahkan kolom baru
+ke database yang sudah ada dan mempertahankan riwayatnya.
+
+1. Beri **Product ID yang sama** pada semua foto satu produk fisik, termasuk
+   saat inspeksi dan pemberian umpan balik. Gunakan ID berbeda untuk produk
+   lain. Jika ID kosong, aplikasi mengenali foto yang sama dari JPEG yang
+   disimpan. Sudut pengambilan berbeda tetap memerlukan ID dari pengguna.
+2. Unggah foto berlabel. Satu unggahan harus lolos seluruhnya. Foto berulang
+   dengan label dan ID yang sama dilewati. Perbedaan label atau ID pada foto
+   yang sama perlu diperiksa. Satu inspeksi hanya menerima satu umpan balik.
+3. Foto dalam kelompok pelatihan mendapat tujuh variasi pada masukan 224 × 224
+   (kecerahan 70% dan 130%, Gaussian blur σ=1, rotasi 90°, 180°, 270°
+   dan cermin horizontal).
+   Aplikasi menyimpan fitur tambahan sekali. Pelatihan ulang pertama pada data
+   lama memakai JPEG tersimpan untuk membuat variasi. Jumlah minimum foto,
+   metrik, validasi dan pengujian tetap dihitung dari foto asli.
+4. Foto terlalu kecil, terlalu lebar atau tinggi, gelap, silau, kontras rendah
+   atau sangat buram perlu diambil ulang. Aplikasi juga mencari bagian tepi
+   foto yang tertutup bidang rata dengan batas yang jelas. Penghalang di
+   tengah, bertekstur atau menyatu dengan latar masih dapat terlewat.
+   Foto yang terlalu berbeda dari
+   contoh pelatihan mendapat hasil `unsupported`. Kedua hasil ini tidak
+   menghasilkan skor cacat, heatmap, atau entri antrean peninjauan.
+
+Pemeriksaan kemiripan membandingkan fitur MobileNetV2 dengan pusat fitur tiap
+variasi menggunakan kesamaan kosinus. Batas tiap variasi berasal dari persentil
+pertama kemiripan foto latih dengan pusat tanpa foto itu sendiri, dikurangi
+margin 0,06. Foto yang cocok dengan salah satu variasi bisa dilanjutkan.
+Latar, sudut dan jenis produk baru dapat memengaruhi hasil. Uji terpisah pada
+produk fisik yang belum pernah dilihat tetap diperlukan. Metrik klasifikasi
+memakai semua foto uji dengan ambang 50%. Keputusan otomatis menggunakan
+ambang efektif di Settings, dan `test_unsupported` mencatat jumlah foto uji di luar
+rentang kemiripan.
+
+### Batas persetujuan otomatis
+
+Setelah memilih model, aplikasi memeriksa skor foto validasi asli. Jika
+masing-masing kelas memiliki sedikitnya lima foto, aplikasi memilih batas
+tertinggi dari 10%, 5%, 2%, atau 1% yang meloloskan paling banyak 5% dari
+foto cacat pada validasi. Jika tidak ada yang memenuhi target, aplikasi
+memakai 1% dan menampilkan peringatan di tab Train. Target ini tidak
+menjamin hasil serupa pada foto baru. Foto uji tidak menentukan batas.
+
+Model lama dan model dengan data validasi kurang memakai batas 5%.
+Latih ulang untuk menyimpan batas khusus model. Settings memakai nilai yang
+lebih rendah antara pengaturan pengguna dan batas model. Ambang penandaan
+cacat tetap 70% secara default. Skor di antara kedua ambang masuk antrean
+Review. Perubahan ini memengaruhi keputusan, sedangkan skor model tetap sama.
 
 ## Deploy (CI/CD)
 

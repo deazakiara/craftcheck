@@ -33,13 +33,25 @@
     <section id="tab-inspect" class="panel active">
       <div class="card">
         <h2>Inspect a product</h2>
-        <p class="muted">Take a photo of one candle on a plain background, or upload an existing photo.</p>
+        <p class="muted">Keep fingers and other objects out of the frame. Show the whole product in focus against a plain, evenly lit background.</p>
+        <p id="screening-note" class="notice hidden">Train a new model in the Train tab to enable checks for unfamiliar products.</p>
+        <p id="approval-warning" class="notice hidden">This model missed its validation target. Double-check approvals manually.</p>
+        <label class="field">
+          <span class="label">Product ID (optional)</span>
+          <input type="text" id="inspect-product-id" placeholder="e.g. candle-012" maxlength="80" aria-describedby="inspect-id-help">
+          <span class="muted small" id="inspect-id-help">Use the same ID for every view of this candle. Feedback keeps that ID.</span>
+        </label>
         <label class="dropzone" id="inspect-drop">
-          <input type="file" id="inspect-file" accept="image/*" capture="environment" hidden>
+          <input type="file" id="inspect-file" accept="image/*" capture="environment">
           <span class="drop-icon" aria-hidden="true">📷</span>
           <span><strong>Take photo</strong> or choose an image</span>
         </label>
-        <div id="inspect-status" class="status"></div>
+        <div id="inspect-status" class="status" role="status"></div>
+        <div id="photo-guidance" class="notice hidden" role="status">
+          <h3 id="guidance-title"></h3>
+          <div id="guidance-reason"></div>
+          <div class="small">No defect score was assigned. Use the photo picker above to try again.</div>
+        </div>
       </div>
 
       <div id="result" class="card result hidden">
@@ -47,7 +59,7 @@
           <div id="verdict" class="verdict"></div>
           <div class="result-meta" id="result-meta"></div>
         </div>
-        <div class="meter" aria-label="Probability of defect">
+        <div class="meter" aria-label="Defect score">
           <div class="zone zone-ok" id="zone-ok"></div>
           <div class="zone zone-review" id="zone-review"></div>
           <div class="zone zone-bad" id="zone-bad"></div>
@@ -65,12 +77,13 @@
         </div>
 
         <div class="feedback">
-          <p><strong>Was this right?</strong> Your answer is added to the dataset for the next training round.</p>
+          <p><strong>How would you label this candle?</strong> Your label will be saved in the dataset.</p>
+          <div id="feedback-product"></div>
           <div class="btn-row">
             <button class="btn ok" data-fb="acceptable">It’s acceptable</button>
             <button class="btn bad" data-fb="defective">It’s defective</button>
           </div>
-          <div id="feedback-status" class="status"></div>
+          <div id="feedback-status" class="status" role="status"></div>
         </div>
       </div>
 
@@ -84,7 +97,7 @@
     <section id="tab-dataset" class="panel">
       <div class="card">
         <h2>Add training photos</h2>
-        <p class="muted">Photograph examples of good and defective candles. Give all photos of the same physical candle the same <em>Product ID</em> so they stay together in one split (train / validation / test).</p>
+        <p class="muted">Use one Product ID per physical candle. Reusing its ID across uploads and feedback keeps every view together in training, validation or testing.</p>
         <form id="upload-form">
           <div class="field">
             <span class="label">Label</span>
@@ -95,14 +108,15 @@
           </div>
           <label class="field">
             <span class="label">Product ID (optional)</span>
-            <input type="text" id="product-id" placeholder="e.g. candle-012" maxlength="80">
+            <input type="text" id="product-id" placeholder="e.g. candle-012" maxlength="80" aria-describedby="product-help">
+            <span class="muted small" id="product-help">This ID applies to every selected photo. Leave it blank only when each photo shows a different candle.</span>
           </label>
           <label class="field">
             <span class="label">Photos</span>
             <input type="file" id="upload-files" accept="image/*" multiple>
           </label>
           <button class="btn primary" type="submit">Upload photos</button>
-          <div id="upload-status" class="status"></div>
+          <div id="upload-status" class="status" role="status"></div>
         </form>
       </div>
 
@@ -128,9 +142,10 @@
     <section id="tab-train" class="panel">
       <div class="card">
         <h2>Train &amp; evaluate</h2>
-        <p class="muted">Trains a classification head on MobileNetV2 features (transfer learning with a frozen backbone). The regularization strength is chosen on the validation set; the test set is only used for the final scores.</p>
+        <p class="muted">CraftCheck trains a classifier using MobileNetV2 features. It uses the validation set to tune the classifier and the test set for final scores.</p>
+        <p class="small"><strong>Data augmentation</strong> gives the model eight views of each training photo. It sees the original, darker and brighter copies, blur, a mirror image and three rotations. Validation and test photos stay unchanged.</p>
         <button class="btn primary" id="train-btn">Train new model</button>
-        <div id="train-status" class="status"></div>
+        <div id="train-status" class="status" role="status"></div>
       </div>
       <div class="card" id="metrics-card">
         <h3>Latest model</h3>
@@ -146,7 +161,7 @@
     <section id="tab-review" class="panel">
       <div class="card">
         <h2>Review queue</h2>
-        <p class="muted">Inspections the model was least sure about come first (uncertainty sampling). Labeling them improves the next model the most.</p>
+        <p class="muted">Manual reviews come first, with the most uncertain at the top. Up to 50 items appear at a time. Keep the same Product ID for all views of one item.</p>
         <div id="review-list" class="review-list"></div>
       </div>
     </section>
@@ -155,15 +170,16 @@
     <section id="tab-settings" class="panel">
       <div class="card">
         <h2>Decision thresholds</h2>
-        <p class="muted">p = probability of “defective”. Below T<sub>low</sub> → Acceptable, above T<sub>high</sub> → Defective, in between → Needs manual review.</p>
+        <p class="muted">The lower of your acceptance limit and the model’s limit applies. Scores at or below that cutoff pass. Scores at or above the flag threshold indicate a possible defect. The rest go to manual review.</p>
         <label class="field">
-          <span class="label">T<sub>low</sub>: <output id="tlow-out"></output></span>
+          <span class="label">Your acceptance limit <output id="tlow-out"></output></span>
           <input type="range" id="tlow" min="0" max="1" step="0.01">
         </label>
         <label class="field">
-          <span class="label">T<sub>high</sub>: <output id="thigh-out"></output></span>
+          <span class="label">Flag threshold <output id="thigh-out"></output></span>
           <input type="range" id="thigh" min="0" max="1" step="0.01">
         </label>
+        <p id="threshold-preview" class="notice" aria-live="polite"></p>
         <button class="btn primary" id="save-thresholds">Save thresholds</button>
         <div id="settings-status" class="status"></div>
       </div>
