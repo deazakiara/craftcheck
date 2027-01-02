@@ -10,60 +10,141 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <header class="top">
-    <div class="top-inner">
-      <a class="brand" href="#inspect" aria-label="CraftCheck home">
-        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-          <path d="M4 6a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v13l-9 9H6a2 2 0 0 1-2-2z" fill="currentColor"/>
-          <path d="M28 19h-7a2 2 0 0 0-2 2v7z" fill="#d1d5db"/>
-        </svg>
-        <span class="wordmark">CraftCheck</span>
-      </a>
-      <div class="model-state" id="model-state">
-        <span class="state-dot" id="model-dot" aria-hidden="true"></span>
-        <span id="model-badge">Checking server…</span>
-      </div>
-    </div>
-
+  <aside class="rail">
+    <a class="brand" href="#overview" aria-label="CraftCheck overview">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M4 6a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v13l-9 9H6a2 2 0 0 1-2-2z" fill="currentColor"/>
+        <path d="M28 19h-7a2 2 0 0 0-2 2v7z" fill="#cfc6b3"/>
+      </svg>
+      <span class="wordmark">CraftCheck</span>
+    </a>
     <nav class="tabs" aria-label="Sections">
       <div class="tabs-inner" role="tablist" id="tablist">
-        <button class="tab" role="tab" id="t-inspect" data-tab="inspect" aria-controls="tab-inspect" aria-selected="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-          <span>Inspect</span>
+        <button class="tab" role="tab" id="t-overview" data-tab="overview" aria-controls="tab-overview" aria-selected="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 9h16"/><path d="M9 9v10"/></svg><span class="tab-label">Overview</span><span class="tab-no">00</span>
+        </button>
+        <button class="tab" role="tab" id="t-inspect" data-tab="inspect" aria-controls="tab-inspect" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="tab-label">Inspect</span><span class="tab-no">01</span>
         </button>
         <button class="tab" role="tab" id="t-dataset" data-tab="dataset" aria-controls="tab-dataset" aria-selected="false" tabindex="-1">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>
-          <span>Dataset</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg><span class="tab-label">Dataset</span><span class="tab-no">02</span>
         </button>
         <button class="tab" role="tab" id="t-train" data-tab="train" aria-controls="tab-train" aria-selected="false" tabindex="-1">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10"/><path d="M12 16V6"/><path d="M17 16v-4"/></svg>
-          <span>Train</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10"/><path d="M12 16V6"/><path d="M17 16v-4"/></svg><span class="tab-label">Train</span><span class="tab-no">03</span>
         </button>
         <button class="tab" role="tab" id="t-review" data-tab="review" aria-controls="tab-review" aria-selected="false" tabindex="-1">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 10h6"/></svg>
-          <span>Review</span><span id="review-count" class="count" aria-label="items to review"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 10h6"/></svg><span class="tab-label">Review</span><span id="review-count" class="count" aria-label="items to review"></span><span class="tab-no">04</span>
         </button>
         <button class="tab" role="tab" id="t-settings" data-tab="settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg>
-          <span>Settings</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span class="tab-label">Settings</span><span class="tab-no">05</span>
         </button>
         <span class="tab-ink" id="tab-ink" aria-hidden="true"></span>
       </div>
     </nav>
-  </header>
+    <div class="rail-foot">
+      <div class="model-state" id="model-state">
+        <span class="state-dot" id="model-dot" aria-hidden="true"></span>
+        <span id="model-badge">Checking server…</span>
+      </div>
+      <p class="rail-meta" id="rail-meta"></p>
+    </div>
+  </aside>
 
   <main id="main">
-    <!-- ================= INSPECT ================= -->
-    <section id="tab-inspect" class="panel active" role="tabpanel" aria-labelledby="t-inspect">
-      <div class="intro">
-        <h1>Is this sticker<br>ready to pack?</h1>
-        <p>Snap one sticker. CraftCheck scores it for visible defects and tells you to pack it, check it, or reprint it.</p>
+    <!-- ================= OVERVIEW ================= -->
+    <section id="tab-overview" class="panel active" role="tabpanel" aria-labelledby="t-overview">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="kicker">Quality check for printed stickers</p>
+          <h1>Catch the miscut before it ships.</h1>
+          <p class="lede">Photograph one sticker. CraftCheck compares it with the good and bad stickers you have labeled and tells you whether to pack it, look again, or reprint.</p>
+          <div class="btn-row">
+            <button class="btn primary big" data-goto="inspect">Check a sticker</button>
+            <a class="btn ghost big" href="#how">See how it works</a>
+          </div>
+        </div>
+        <figure class="sheet hero-sheet" aria-hidden="true">
+          <svg viewBox="0 0 400 400" class="hero-svg">
+            <g class="reg"><circle cx="30" cy="30" r="9"/><path d="M30 14v32M14 30h32"/></g>
+            <g class="reg"><circle cx="370" cy="370" r="9"/><path d="M370 354v32M354 370h32"/></g>
+            <g class="hero-stickers">
+              <g transform="translate(62 70) rotate(-8 70 70)"><g class="hs"><rect width="140" height="140" rx="26" fill="#fffdf8"/><rect x="10" y="10" width="120" height="120" rx="18" fill="#2c4bff"/><circle cx="70" cy="58" r="24" fill="#fffdf8"/><rect x="36" y="98" width="68" height="9" fill="#16140f"/></g></g>
+              <g transform="translate(200 60) rotate(6 70 70)"><g class="hs"><rect width="140" height="140" rx="26" fill="#fffdf8"/><rect x="10" y="10" width="120" height="120" rx="18" fill="#f2a900"/><circle cx="70" cy="58" r="24" fill="#fffdf8"/><rect x="36" y="98" width="68" height="9" fill="#16140f"/></g></g>
+              <g transform="translate(120 210) rotate(3 70 70)"><g class="hs"><rect width="140" height="140" rx="26" fill="#fffdf8"/><path d="M10 28a18 18 0 0 1 18-18h64l28 28v74a18 18 0 0 1-18 18H28a18 18 0 0 1-18-18z" fill="#e0457b"/><circle cx="70" cy="58" r="24" fill="#fffdf8"/><rect x="36" y="98" width="68" height="9" fill="#16140f"/></g></g>
+            </g>
+            <g class="hero-tags" font-family="ui-monospace, Menlo, monospace" font-size="11">
+              <g transform="translate(70 222)"><rect width="58" height="20" fill="#0b7a4b"/><text x="8" y="14" fill="#fff">PACK</text></g>
+              <g transform="translate(286 212)"><rect width="58" height="20" fill="#8a5a00"/><text x="8" y="14" fill="#fff">CHECK</text></g>
+              <g transform="translate(246 340)"><rect width="70" height="20" fill="#c0281d"/><text x="8" y="14" fill="#fff">REPRINT</text></g>
+            </g>
+          </svg>
+          <figcaption class="sheet-cap"><span>Proof 01</span><span>3 stickers · 1 miscut corner</span></figcaption>
+        </figure>
       </div>
+
+      <section class="story" id="how" aria-label="How a check works">
+        <div class="story-pin">
+          <ol class="story-steps" id="story-steps">
+            <li class="active"><span class="sno">01</span><h3>Snap</h3><p>One sticker, plain background. The photo is resized to 224 × 224 so every check sees the same amount of detail.</p></li>
+            <li><span class="sno">02</span><h3>Read</h3><p>MobileNetV2, pretrained on ImageNet, turns the photo into a 7 × 7 grid of 1,280 visual features. Nothing here is trained by you yet.</p></li>
+            <li><span class="sno">03</span><h3>Score</h3><p>A small classifier trained on <em>your</em> labeled stickers turns those features into a defect score. The heatmap shows which cells pushed it up.</p></li>
+            <li><span class="sno">04</span><h3>Decide</h3><p>Below the low cutoff: pack. Above the high cutoff: reprint. In between: a person checks it, and that answer trains the next model.</p></li>
+          </ol>
+          <figure class="sheet story-sheet" aria-hidden="true">
+            <svg viewBox="0 0 400 400" id="story-svg">
+              <defs>
+                <clipPath id="artclip"><rect x="96" y="96" width="208" height="208" rx="22"/></clipPath>
+              </defs>
+              <g class="reg"><circle cx="30" cy="30" r="9"/><path d="M30 14v32M14 30h32"/></g>
+              <g class="reg"><circle cx="370" cy="370" r="9"/><path d="M370 354v32M354 370h32"/></g>
+              <g id="st-sticker">
+                <rect x="80" y="80" width="240" height="240" rx="34" fill="#fffdf8" stroke="#e3dccd"/>
+                <rect x="96" y="96" width="208" height="208" rx="22" fill="#2c4bff"/>
+                <circle cx="200" cy="178" r="42" fill="#fffdf8"/>
+                <rect x="146" y="246" width="108" height="14" fill="#16140f"/>
+                <ellipse cx="150" cy="262" rx="40" ry="22" fill="#4a3f33" opacity=".85"/>
+              </g>
+              <g id="st-grid" clip-path="url(#artclip)"></g>
+              <rect id="st-scan" x="84" y="96" width="232" height="3" fill="#16140f" opacity="0"/>
+              <g id="st-crops" fill="none" stroke="#16140f" stroke-width="3" stroke-linecap="square">
+                <path d="M64 100V64h36"/><path d="M300 64h36v36"/><path d="M336 300v36h-36"/><path d="M100 336H64v-36"/>
+              </g>
+              <g transform="translate(200 200) rotate(-12)"><g id="st-stamp" opacity="0">
+                <rect x="-118" y="-34" width="236" height="68" fill="none" stroke="#c0281d" stroke-width="6"/>
+                <text x="0" y="16" text-anchor="middle" font-family="Bricolage Grotesque, ui-sans-serif, sans-serif" font-weight="800" font-size="46" fill="#c0281d" letter-spacing="2">REPRINT</text>
+              </g></g>
+            </svg>
+            <div class="story-readout">
+              <div class="sr-score"><span id="sr-num">0</span><small>% defect score</small></div>
+              <div class="sr-meter"><i class="z ok"></i><i class="z rev"></i><i class="z bad"></i><b id="sr-needle"></b></div>
+              <div class="sr-scale"><span>0</span><span>0.30</span><span>0.70</span><span>1</span></div>
+            </div>
+            <figcaption class="sheet-cap"><span id="sr-cap">Step 01 · photo in</span><span>Example sticker, smudged print</span></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="setup-band reveal">
+        <div>
+          <p class="kicker">Your workspace</p>
+          <h2 id="setup-title">Three steps to the first check</h2>
+        </div>
+        <ol class="steps" id="setup">
+          <li id="step-data"><span class="step-n">1</span><div><strong>Add example photos</strong><span class="step-sub" id="step-data-sub"></span><div class="step-bars"><span><i id="bar-a"></i></span><span><i id="bar-d"></i></span></div></div><button class="btn small" data-goto="dataset">Add photos</button></li>
+          <li id="step-train"><span class="step-n">2</span><div><strong>Train a model</strong><span class="step-sub">Takes a few seconds on the server.</span></div><button class="btn small" data-goto="train">Train</button></li>
+          <li id="step-inspect"><span class="step-n">3</span><div><strong>Inspect a sticker</strong><span class="step-sub">Photograph one sticker and get a call.</span></div><button class="btn small" data-goto="inspect">Inspect</button></li>
+        </ol>
+      </section>
+    </section>
+
+    <!-- ================= INSPECT ================= -->
+    <section id="tab-inspect" class="panel" role="tabpanel" aria-labelledby="t-inspect" hidden>
+      <header class="page-head"><span class="pno">01</span><h1>Inspect a sticker</h1><p>Pack it, look again, or reprint. One photo at a time.</p></header>
       <div class="inspect-grid">
         <div class="stage-col">
           <div class="stage" id="stage">
@@ -100,15 +181,7 @@
           <div class="verdict-card" id="verdict-card">
             <p class="eyebrow">Result</p>
             <div id="verdict-empty">
-              <div id="setup" class="setup hidden">
-                <p class="setup-lead">Before the first inspection, CraftCheck needs a model trained on your stickers.</p>
-                <ol class="steps">
-                  <li id="step-data"><span class="step-n">1</span><div><strong>Add example photos</strong><span class="step-sub" id="step-data-sub"></span><div class="step-bars"><span><i id="bar-a"></i></span><span><i id="bar-d"></i></span></div></div><button class="btn small" data-goto="dataset">Add photos</button></li>
-                  <li id="step-train"><span class="step-n">2</span><div><strong>Train a model</strong><span class="step-sub">Takes a few seconds on the server.</span></div><button class="btn small" data-goto="train">Train</button></li>
-                  <li id="step-inspect"><span class="step-n">3</span><div><strong>Inspect a sticker</strong><span class="step-sub">Photograph one sticker on the left.</span></div></li>
-                </ol>
-              </div>
-              <p class="verdict-wait hidden" id="verdict-wait">Waiting for a photo. You get a defect score, a recommendation and a heatmap of where the model looked.</p>
+              <p class="verdict-wait" id="verdict-wait">Waiting for a photo. You get a defect score, a recommendation and a heatmap of where the model looked.</p>
             </div>
 
             <div id="result" class="hidden">
@@ -155,6 +228,7 @@
 
     <!-- ================= DATASET ================= -->
     <section id="tab-dataset" class="panel" role="tabpanel" aria-labelledby="t-dataset" hidden>
+      <header class="page-head"><span class="pno">02</span><h1>Dataset</h1><p>Labeled photos the model learns from.</p></header>
       <div class="two-col">
         <form id="upload-form" class="block">
           <h2>Add training photos</h2>
@@ -209,6 +283,7 @@
 
     <!-- ================= TRAIN ================= -->
     <section id="tab-train" class="panel" role="tabpanel" aria-labelledby="t-train" hidden>
+      <header class="page-head"><span class="pno">03</span><h1>Train</h1><p>Fit a model and see how it does on photos it has never seen.</p></header>
       <div class="train-head block">
         <div>
           <h2>Train and evaluate</h2>
@@ -232,6 +307,7 @@
 
     <!-- ================= REVIEW ================= -->
     <section id="tab-review" class="panel" role="tabpanel" aria-labelledby="t-review" hidden>
+      <header class="page-head"><span class="pno">04</span><h1>Review</h1><p>The calls the model was least sure about.</p></header>
       <div class="block">
         <div class="block-head">
           <div>
@@ -246,6 +322,7 @@
 
     <!-- ================= SETTINGS ================= -->
     <section id="tab-settings" class="panel" role="tabpanel" aria-labelledby="t-settings" hidden>
+      <header class="page-head"><span class="pno">05</span><h1>Settings</h1><p>Cutoffs and access.</p></header>
       <div class="two-col">
         <section class="block">
           <h2>Review cutoffs</h2>
@@ -287,6 +364,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.umd.min.js" crossorigin="anonymous"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

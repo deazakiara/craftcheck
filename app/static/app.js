@@ -119,18 +119,22 @@ function segSelect(group, btn) {
 }
 
 // ---------- tabs ----------
-const TABS = ["inspect", "dataset", "train", "review", "settings"];
+const TABS = ["overview", "inspect", "dataset", "train", "review", "settings"];
 function placeTabInk(animate = true) {
   const tab = $(".tab[aria-selected='true']");
   const ink = $("#tab-ink");
   if (!tab) return;
-  const x = tab.offsetLeft, w = tab.offsetWidth;
-  if (animate && motionOn) A.animate(ink, { x, width: w, duration: 320, ease: "out(4)" });
-  else ink.style.cssText = `transform: translateX(${x}px); width: ${w}px`;
+  const vertical = window.innerWidth >= 1024;
+  const to = vertical
+    ? { x: 0, y: tab.offsetTop, width: tab.offsetWidth, height: tab.offsetHeight }
+    : { x: tab.offsetLeft, y: 0, width: tab.offsetWidth, height: tab.offsetHeight };
+  if (animate && motionOn) A.animate(ink, { ...to, duration: 380, ease: "out(4)" });
+  else if (A) A.utils.set(ink, to);
+  else setPlain(ink, to);
 }
 
 function showTab(name, { focus = false } = {}) {
-  if (!TABS.includes(name)) name = "inspect";
+  if (!TABS.includes(name)) name = "overview";
   $$(".tab").forEach((b) => {
     const on = b.dataset.tab === name;
     b.setAttribute("aria-selected", on);
@@ -143,9 +147,11 @@ function showTab(name, { focus = false } = {}) {
     p.hidden = !on;
   });
   placeTabInk();
+  window.scrollTo(0, 0);
   const panel = $("#tab-" + name);
   move([...panel.children], { opacity: [0, 1], y: [8, 0], duration: 320, delay: stag(50), ease: "out(3)" });
   $$(".seg-group", panel).forEach((g) => placeSegInk(g, false));
+  if (name === "overview") initOverview();
   if (name === "dataset") loadGallery();
   if (name === "train") renderModels();
   if (name === "review") loadReview();
@@ -164,6 +170,76 @@ $("#tablist").addEventListener("keydown", (e) => {
   if (j !== null) { e.preventDefault(); showTab(TABS[j], { focus: true }); }
 });
 window.addEventListener("resize", () => { placeTabInk(false); $$(".panel.active .seg-group").forEach((g) => placeSegInk(g, false)); });
+
+// ---------- overview: scroll story ----------
+let overviewReady = false;
+const STORY_CAPS = ["Step 01 · photo in", "Step 02 · 7 × 7 feature grid", "Step 03 · defect score 0.87", "Step 04 · above 0.70, reprint"];
+function setStoryStep(i) {
+  $$("#story-steps li").forEach((li, j) => { li.classList.toggle("active", j === i); li.classList.toggle("done", j < i); });
+  $("#sr-cap").textContent = STORY_CAPS[i];
+}
+function buildGrid() {
+  const g = $("#st-grid");
+  const NS = "http://www.w3.org/2000/svg";
+  const x0 = 96, size = 208 / 7;
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
+    const cx = x0 + (c + 0.5) * size, cy = x0 + (r + 0.5) * size;
+    const d = Math.hypot(cx - 150, cy - 262);
+    const rect = document.createElementNS(NS, "rect");
+    rect.setAttribute("x", x0 + c * size); rect.setAttribute("y", x0 + r * size);
+    rect.setAttribute("width", size); rect.setAttribute("height", size);
+    rect.dataset.w = (Math.pow(Math.max(0, 1 - d / 130), 1.4) * 0.85).toFixed(3);
+    g.appendChild(rect);
+  }
+}
+function initOverview() {
+  if (overviewReady) return;
+  overviewReady = true;
+  buildGrid();
+  if (!motionOn) {
+    document.body.classList.add("no-motion");
+    setPlain("#st-grid rect", { opacity: 1 });
+    $$("#st-grid rect").forEach((r) => { r.style.fillOpacity = r.dataset.w; });
+    setPlain("#st-stamp", { opacity: 1 });
+    $("#st-stamp").setAttribute("opacity", 1);
+    $("#sr-num").textContent = "87";
+    $("#sr-needle").style.left = "87%";
+    $$("#story-steps li").forEach((li) => li.classList.add("active"));
+    return;
+  }
+  const { animate, createTimeline, onScroll, stagger } = A;
+  // Hero: stickers drop onto the sheet, then the verdict tags appear.
+  createTimeline({ defaults: { ease: "out(3)" } })
+    .add(".hs", { opacity: [0, 1], y: [-40, 0], rotate: [-6, 0], duration: 700, delay: stagger(140) })
+    .add(".hero-tags g", { opacity: [0, 1], duration: 300, delay: stagger(120) }, "-=250");
+  // Hero sheet drifts and tilts as you scroll past it.
+  animate(".hero-sheet", { rotate: [1.2, -4], y: [0, -80], ease: "linear",
+    autoplay: onScroll({ target: ".hero", enter: "top top", leave: "bottom top", sync: 0.3 }) });
+  // Pinned story: scroll position scrubs one timeline through the four steps.
+  const score = { v: 0 };
+  const corner = [[-34, -34], [34, -34], [34, 34], [-34, 34]];
+  createTimeline({
+    defaults: { ease: "linear" },
+    autoplay: onScroll({
+      target: "#how", enter: "top top", leave: "bottom bottom", sync: 0.35,
+      onUpdate: (self) => setStoryStep(Math.min(3, Math.floor(self.progress * 4))),
+    }),
+  })
+    .add("#st-crops path", { opacity: [0, 1], x: (el, i) => [corner[i][0], 0], y: (el, i) => [corner[i][1], 0], duration: 180 }, 0)
+    .add("#st-sticker", { scale: [0.9, 1], duration: 200 }, 0)
+    .add("#st-scan", { opacity: [0, 1], duration: 20 }, 250)
+    .add("#st-scan", { y: [0, 205], duration: 230 }, 250)
+    .add("#st-scan", { opacity: 0, duration: 20 }, 480)
+    .add("#st-grid rect", { opacity: [0, 1], duration: 60, delay: stagger(4, { grid: [7, 7], from: "first" }) }, 260)
+    .add("#st-grid rect", { fillOpacity: (el) => [0, Number(el.dataset.w)], duration: 180 }, 520)
+    .add(score, { v: [0, 87], duration: 200, onUpdate: () => { $("#sr-num").textContent = Math.round(score.v); } }, 520)
+    .add("#sr-needle", { left: ["0%", "87%"], duration: 200 }, 520)
+    .add("#st-stamp", { opacity: [0, 1], scale: [1.7, 1], duration: 120, ease: "out(3)" }, 790)
+    .add("#st-sticker", { opacity: [1, 0.55], duration: 100 }, 790);
+  // Sections fade up once as they enter.
+  $$(".reveal").forEach((el) => animate(el, { opacity: [0, 1], y: [40, 0], duration: 700, ease: "out(3)",
+    autoplay: onScroll({ target: el, enter: "bottom-=10% top", repeat: false }) }));
+}
 
 // ---------- status ----------
 async function refreshStatus() {
@@ -194,8 +270,11 @@ function renderSetup(s) {
   const a = tot("acceptable"), d = tot("defective");
   const hasData = a >= MIN_PER_CLASS && d >= MIN_PER_CLASS;
   const hasModel = !!s.model;
-  $("#setup").classList.toggle("hidden", hasModel);
-  $("#verdict-wait").classList.toggle("hidden", !hasModel);
+  $("#setup-title").textContent = hasModel ? "Ready. Inspect your next sticker." : "Three steps to the first check";
+  $("#verdict-wait").textContent = hasModel
+    ? "Waiting for a photo. You get a defect score, a recommendation and a heatmap of where the model looked."
+    : "No model yet. Add labeled photos in Dataset and train one first.";
+  $("#rail-meta").textContent = `${a + d} photos · ${a} ok · ${d} defective`;
   $("#step-data-sub").textContent = `${Math.min(a, MIN_PER_CLASS)}/${MIN_PER_CLASS} acceptable and ${Math.min(d, MIN_PER_CLASS)}/${MIN_PER_CLASS} defective. More is better.`;
   const steps = [["#step-data", hasData], ["#step-train", hasModel], ["#step-inspect", false]];
   const current = steps.findIndex(([, done]) => !done);
@@ -617,7 +696,7 @@ $("#save-key").addEventListener("click", async () => {
 // ---------- start ----------
 (async function init() {
   const tab = location.hash.slice(1);
-  showTab(TABS.includes(tab) ? tab : "inspect");
+  showTab(TABS.includes(tab) ? tab : "overview");
   requestAnimationFrame(() => { placeTabInk(false); $$(".seg-group").forEach((g) => placeSegInk(g, false)); });
   try {
     await refreshStatus();
