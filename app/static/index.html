@@ -2,189 +2,274 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CraftCheck — AI Quality Inspection for Handmade Products</title>
-  <meta name="description" content="Smartphone-based AI quality inspection for handmade candles.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%23b8651f%22/%3E%3C/svg%3E">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CraftCheck · Sticker quality inspection</title>
+  <meta name="description" content="Photograph a printed sticker and CraftCheck estimates whether it has a visible defect.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v13l-9 9H6a2 2 0 0 1-2-2z' fill='%23111'/%3E%3Cpath d='M28 19h-7a2 2 0 0 0-2 2v7z' fill='%23d1d5db'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
+
   <header class="top">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">◉</span>
-      <div>
-        <h1>CraftCheck</h1>
-        <p>AI quality inspection for handmade candles</p>
+    <div class="top-inner">
+      <a class="brand" href="#inspect" aria-label="CraftCheck home">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M4 6a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v13l-9 9H6a2 2 0 0 1-2-2z" fill="currentColor"/>
+          <path d="M28 19h-7a2 2 0 0 0-2 2v7z" fill="#d1d5db"/>
+        </svg>
+        <span class="wordmark">CraftCheck</span>
+      </a>
+      <div class="model-state" id="model-state">
+        <span class="state-dot" id="model-dot" aria-hidden="true"></span>
+        <span id="model-badge">Checking server…</span>
       </div>
     </div>
-    <div id="model-badge" class="badge">No model yet</div>
+
+    <nav class="tabs" aria-label="Sections">
+      <div class="tabs-inner" role="tablist" id="tablist">
+        <button class="tab" role="tab" id="t-inspect" data-tab="inspect" aria-controls="tab-inspect" aria-selected="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span>Inspect</span>
+        </button>
+        <button class="tab" role="tab" id="t-dataset" data-tab="dataset" aria-controls="tab-dataset" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>
+          <span>Dataset</span>
+        </button>
+        <button class="tab" role="tab" id="t-train" data-tab="train" aria-controls="tab-train" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 16V10"/><path d="M12 16V6"/><path d="M17 16v-4"/></svg>
+          <span>Train</span>
+        </button>
+        <button class="tab" role="tab" id="t-review" data-tab="review" aria-controls="tab-review" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 10h6"/></svg>
+          <span>Review</span><span id="review-count" class="count" aria-label="items to review"></span>
+        </button>
+        <button class="tab" role="tab" id="t-settings" data-tab="settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg>
+          <span>Settings</span>
+        </button>
+        <span class="tab-ink" id="tab-ink" aria-hidden="true"></span>
+      </div>
+    </nav>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="inspect" role="tab">Inspect</button>
-    <button class="tab" data-tab="dataset" role="tab">Dataset</button>
-    <button class="tab" data-tab="train" role="tab">Train</button>
-    <button class="tab" data-tab="review" role="tab">Review <span id="review-count" class="count"></span></button>
-    <button class="tab" data-tab="settings" role="tab">Settings</button>
-  </nav>
+  <main id="main">
+    <!-- ================= INSPECT ================= -->
+    <section id="tab-inspect" class="panel active" role="tabpanel" aria-labelledby="t-inspect">
+      <div class="inspect-grid">
+        <div class="stage-col">
+          <div class="stage" id="stage">
+            <label class="capture" id="inspect-drop" for="inspect-file">
+              <input type="file" id="inspect-file" accept="image/*" capture="environment" class="visually-hidden">
+              <svg class="capture-frame" viewBox="0 0 200 140" aria-hidden="true">
+                <path d="M18 40V22a4 4 0 0 1 4-4h18M160 18h18a4 4 0 0 1 4 4v18M182 100v18a4 4 0 0 1-4 4h-18M40 122H22a4 4 0 0 1-4-4v-18"/>
+              </svg>
+              <span class="capture-title">Photograph one sticker</span>
+              <span class="capture-sub">Plain background, whole sticker in frame. Or drop an image here.</span>
+              <span class="btn primary capture-btn">Take or choose photo</span>
+            </label>
 
-  <main>
-    <!-- ============ INSPECT ============ -->
-    <section id="tab-inspect" class="panel active">
-      <div class="card">
-        <h2>Inspect a product</h2>
-        <p class="muted">Take a photo of one candle on a plain background, or upload an existing photo.</p>
-        <label class="dropzone" id="inspect-drop">
-          <input type="file" id="inspect-file" accept="image/*" capture="environment" hidden>
-          <span class="drop-icon" aria-hidden="true">📷</span>
-          <span><strong>Take photo</strong> or choose an image</span>
-        </label>
-        <div id="inspect-status" class="status"></div>
-      </div>
-
-      <div id="result" class="card result hidden">
-        <div class="result-head">
-          <div id="verdict" class="verdict"></div>
-          <div class="result-meta" id="result-meta"></div>
-        </div>
-        <div class="meter" aria-label="Probability of defect">
-          <div class="zone zone-ok" id="zone-ok"></div>
-          <div class="zone zone-review" id="zone-review"></div>
-          <div class="zone zone-bad" id="zone-bad"></div>
-          <div class="needle" id="needle"></div>
-        </div>
-        <div class="meter-labels"><span>Acceptable</span><span>Needs review</span><span>Defective</span></div>
-
-        <div class="viewer">
-          <div class="toggle">
-            <button class="seg active" data-view="photo">Photo</button>
-            <button class="seg" data-view="heatmap">Heatmap</button>
-          </div>
-          <img id="result-img" alt="Inspected product">
-          <p class="muted small">The heatmap (CAM) shows regions that pushed the model toward “defective”. It shows model attention, not exact defect boundaries.</p>
-        </div>
-
-        <div class="feedback">
-          <p><strong>Was this right?</strong> Your answer is added to the dataset for the next training round.</p>
-          <div class="btn-row">
-            <button class="btn ok" data-fb="acceptable">It’s acceptable</button>
-            <button class="btn bad" data-fb="defective">It’s defective</button>
-          </div>
-          <div id="feedback-status" class="status"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Recent inspections</h3>
-        <div id="recent" class="thumbs"></div>
-      </div>
-    </section>
-
-    <!-- ============ DATASET ============ -->
-    <section id="tab-dataset" class="panel">
-      <div class="card">
-        <h2>Add training photos</h2>
-        <p class="muted">Photograph examples of good and defective candles. Give all photos of the same physical candle the same <em>Product ID</em> so they stay together in one split (train / validation / test).</p>
-        <form id="upload-form">
-          <div class="field">
-            <span class="label">Label</span>
-            <div class="toggle" id="label-toggle">
-              <button type="button" class="seg active" data-label="acceptable">Acceptable</button>
-              <button type="button" class="seg" data-label="defective">Defective</button>
+            <div class="viewer hidden" id="viewer">
+              <div class="frame" id="frame">
+                <img id="result-img" alt="Inspected sticker">
+                <img id="heat-img" alt="Heatmap of the regions that raised the defect score" class="heat">
+                <div class="scan" id="scan" aria-hidden="true"><span class="scan-line" id="scan-line"></span></div>
+              </div>
+              <div class="viewer-bar">
+                <label class="blend" for="blend">
+                  <span>Photo</span>
+                  <input type="range" id="blend" min="0" max="100" value="0" aria-label="Heatmap overlay strength">
+                  <span>Heatmap</span>
+                </label>
+                <label class="btn ghost small" for="inspect-file">New photo</label>
+              </div>
             </div>
           </div>
+          <p class="hint" id="heat-hint">The heatmap shows where the model looked when it raised the score. It is a guide, not the exact outline of a defect.</p>
+        </div>
+
+        <aside class="verdict-col" aria-live="polite">
+          <div class="verdict-card" id="verdict-card">
+            <p class="eyebrow">Result</p>
+            <p class="verdict-empty" id="verdict-empty">No photo inspected yet. The score, a recommendation and a heatmap appear here.</p>
+
+            <div id="result" class="hidden">
+              <h2 class="verdict" id="verdict"></h2>
+              <p class="verdict-note" id="verdict-note"></p>
+
+              <div class="score">
+                <span class="score-num" id="score-num">0</span><span class="score-unit">%</span>
+                <span class="score-label">defect score</span>
+              </div>
+
+              <div class="meter" role="img" id="meter" aria-label="">
+                <div class="zone zone-ok" id="zone-ok"></div>
+                <div class="zone zone-review" id="zone-review"></div>
+                <div class="zone zone-bad" id="zone-bad"></div>
+                <div class="needle" id="needle"></div>
+              </div>
+              <div class="meter-labels" id="meter-labels"></div>
+
+              <dl class="facts" id="result-meta"></dl>
+
+              <div class="feedback">
+                <p class="feedback-q">Was this right?</p>
+                <div class="btn-row">
+                  <button class="btn choice ok" data-fb="acceptable"><kbd>A</kbd> Acceptable</button>
+                  <button class="btn choice bad" data-fb="defective"><kbd>D</kbd> Defective</button>
+                </div>
+                <p class="status" id="feedback-status"></p>
+              </div>
+            </div>
+            <p class="status" id="inspect-status" role="status"></p>
+          </div>
+        </aside>
+      </div>
+
+      <section class="block">
+        <div class="block-head">
+          <h3>Recent inspections</h3>
+          <span class="muted small" id="recent-note"></span>
+        </div>
+        <div id="recent" class="strip"></div>
+      </section>
+    </section>
+
+    <!-- ================= DATASET ================= -->
+    <section id="tab-dataset" class="panel" role="tabpanel" aria-labelledby="t-dataset" hidden>
+      <div class="two-col">
+        <form id="upload-form" class="block">
+          <h2>Add training photos</h2>
+          <p class="muted">Give every view of the same physical sticker the same Product ID. Those photos then stay together in train, validation or test, so the test score is honest.</p>
+
+          <div class="field">
+            <span class="label" id="label-lbl">Label</span>
+            <div class="seg-group" id="label-toggle" role="radiogroup" aria-labelledby="label-lbl">
+              <button type="button" class="seg active" role="radio" aria-checked="true" data-label="acceptable">Acceptable</button>
+              <button type="button" class="seg" role="radio" aria-checked="false" data-label="defective">Defective</button>
+              <span class="seg-ink" aria-hidden="true"></span>
+            </div>
+          </div>
+
           <label class="field">
-            <span class="label">Product ID (optional)</span>
-            <input type="text" id="product-id" placeholder="e.g. candle-012" maxlength="80">
+            <span class="label">Product ID <span class="muted">(optional)</span></span>
+            <input type="text" id="product-id" placeholder="e.g. sticker-012" maxlength="80" autocomplete="off">
           </label>
-          <label class="field">
-            <span class="label">Photos</span>
-            <input type="file" id="upload-files" accept="image/*" multiple>
+
+          <label class="drop" id="upload-drop" for="upload-files">
+            <input type="file" id="upload-files" accept="image/*" multiple class="visually-hidden">
+            <span><strong>Choose photos</strong> or drop them here</span>
+            <span class="muted small">JPG or PNG, up to 10 MB each</span>
           </label>
-          <button class="btn primary" type="submit">Upload photos</button>
-          <div id="upload-status" class="status"></div>
+          <div class="picked" id="picked"></div>
+
+          <div class="progress hidden" id="upload-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+          <button class="btn primary" type="submit" id="upload-btn" disabled>Upload photos</button>
+          <p class="status" id="upload-status" role="status"></p>
         </form>
+
+        <section class="block">
+          <h3>Dataset by split</h3>
+          <p class="muted small">Training needs at least 3 acceptable and 3 defective photos.</p>
+          <div id="counts" class="splits"></div>
+        </section>
       </div>
 
-      <div class="card">
-        <h3>Dataset summary</h3>
-        <table class="table" id="counts"></table>
-      </div>
-
-      <div class="card">
-        <div class="row-between">
+      <section class="block">
+        <div class="block-head">
           <h3>Photos</h3>
-          <select id="gallery-filter">
-            <option value="">All</option>
-            <option value="acceptable">Acceptable</option>
-            <option value="defective">Defective</option>
-          </select>
+          <div class="seg-group small" id="gallery-filter" role="radiogroup" aria-label="Filter photos">
+            <button type="button" class="seg active" role="radio" aria-checked="true" data-filter="">All</button>
+            <button type="button" class="seg" role="radio" aria-checked="false" data-filter="acceptable">Acceptable</button>
+            <button type="button" class="seg" role="radio" aria-checked="false" data-filter="defective">Defective</button>
+            <span class="seg-ink" aria-hidden="true"></span>
+          </div>
         </div>
         <div id="gallery" class="gallery"></div>
-      </div>
+      </section>
     </section>
 
-    <!-- ============ TRAIN ============ -->
-    <section id="tab-train" class="panel">
-      <div class="card">
-        <h2>Train &amp; evaluate</h2>
-        <p class="muted">Trains a classification head on MobileNetV2 features (transfer learning with a frozen backbone). The regularization strength is chosen on the validation set; the test set is only used for the final scores.</p>
+    <!-- ================= TRAIN ================= -->
+    <section id="tab-train" class="panel" role="tabpanel" aria-labelledby="t-train" hidden>
+      <div class="train-head block">
+        <div>
+          <h2>Train and evaluate</h2>
+          <p class="muted">Fits a logistic classifier on frozen MobileNetV2 features. The regularization strength is picked on validation; the test split is only used for the scores below.</p>
+        </div>
         <button class="btn primary" id="train-btn">Train new model</button>
-        <div id="train-status" class="status"></div>
+        <div class="progress indeterminate hidden" id="train-progress" aria-hidden="true"><span></span></div>
+        <p class="status" id="train-status" role="status"></p>
       </div>
-      <div class="card" id="metrics-card">
-        <h3>Latest model</h3>
+
+      <section class="block" id="metrics-card">
+        <div class="block-head"><h3>Latest model on the test split</h3><span class="muted small" id="metrics-meta"></span></div>
         <div id="metrics"></div>
-      </div>
-      <div class="card">
+      </section>
+
+      <section class="block">
         <h3>Model history</h3>
         <div id="history"></div>
-      </div>
+      </section>
     </section>
 
-    <!-- ============ REVIEW ============ -->
-    <section id="tab-review" class="panel">
-      <div class="card">
-        <h2>Review queue</h2>
-        <p class="muted">Inspections the model was least sure about come first (uncertainty sampling). Labeling them improves the next model the most.</p>
+    <!-- ================= REVIEW ================= -->
+    <section id="tab-review" class="panel" role="tabpanel" aria-labelledby="t-review" hidden>
+      <div class="block">
+        <div class="block-head">
+          <div>
+            <h2>Review queue</h2>
+            <p class="muted">Least certain inspections first. Labeling these helps the next model most.</p>
+          </div>
+          <p class="muted small kbd-hint">Keys: <kbd>A</kbd> acceptable, <kbd>D</kbd> defective for the top item</p>
+        </div>
         <div id="review-list" class="review-list"></div>
       </div>
     </section>
 
-    <!-- ============ SETTINGS ============ -->
-    <section id="tab-settings" class="panel">
-      <div class="card">
-        <h2>Decision thresholds</h2>
-        <p class="muted">p = probability of “defective”. Below T<sub>low</sub> → Acceptable, above T<sub>high</sub> → Defective, in between → Needs manual review.</p>
-        <label class="field">
-          <span class="label">T<sub>low</sub>: <output id="tlow-out"></output></span>
-          <input type="range" id="tlow" min="0" max="1" step="0.01">
-        </label>
-        <label class="field">
-          <span class="label">T<sub>high</sub>: <output id="thigh-out"></output></span>
-          <input type="range" id="thigh" min="0" max="1" step="0.01">
-        </label>
-        <button class="btn primary" id="save-thresholds">Save thresholds</button>
-        <div id="settings-status" class="status"></div>
+    <!-- ================= SETTINGS ================= -->
+    <section id="tab-settings" class="panel" role="tabpanel" aria-labelledby="t-settings" hidden>
+      <div class="two-col">
+        <section class="block">
+          <h2>Review cutoffs</h2>
+          <p class="muted">Scores below the low cutoff are Acceptable, above the high cutoff Defective. Anything between goes to manual review.</p>
+
+          <div class="zones-preview" id="zones-preview" aria-hidden="true">
+            <div class="zone zone-ok"></div><div class="zone zone-review"></div><div class="zone zone-bad"></div>
+          </div>
+
+          <label class="field">
+            <span class="label row-between">Low cutoff <output id="tlow-out"></output></span>
+            <input type="range" id="tlow" min="0" max="1" step="0.01">
+          </label>
+          <label class="field">
+            <span class="label row-between">High cutoff <output id="thigh-out"></output></span>
+            <input type="range" id="thigh" min="0" max="1" step="0.01">
+          </label>
+          <p class="muted small" id="zone-summary"></p>
+          <button class="btn primary" id="save-thresholds">Save cutoffs</button>
+          <p class="status" id="settings-status" role="status"></p>
+        </section>
+
+        <section class="block" id="admin-card">
+          <h2>Admin key</h2>
+          <p class="muted">Uploading, training, labeling and changing cutoffs need the key set on the server. It is kept in this browser only.</p>
+          <label class="field">
+            <span class="label">Key</span>
+            <input type="password" id="admin-key" autocomplete="off" placeholder="Paste the admin key">
+          </label>
+          <button class="btn" id="save-key">Save key</button>
+          <p class="status" id="key-status" role="status"></p>
+        </section>
       </div>
-      <div class="card" id="admin-card">
-        <h2>Admin key</h2>
-        <p class="muted">Uploading photos, training, giving feedback and changing settings need the admin key set on the server. It is saved in this browser only.</p>
-        <label class="field">
-          <span class="label">Key</span>
-          <input type="password" id="admin-key" autocomplete="off">
-        </label>
-        <button class="btn" id="save-key">Save key</button>
-        <div id="key-status" class="status"></div>
-      </div>
-      <div class="card">
-        <h3>About</h3>
-        <p class="muted small">CraftCheck — ALP Artificial Intelligence, Team 10, Universitas Ciputra. Backbone: MobileNetV2 pretrained on ImageNet (ONNX). Predictions support, and do not replace, human quality inspection.</p>
-      </div>
+
+      <p class="about muted small">CraftCheck · ALP Artificial Intelligence B, Team 10, Universitas Ciputra. MobileNetV2 backbone pretrained on ImageNet, run with ONNX Runtime. It supports a maker's own check and does not replace it.</p>
     </section>
   </main>
 
-  <div id="toast" class="toast" role="status"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.umd.min.js" crossorigin="anonymous"></script>
   <script src="app.js"></script>
 </body>
 </html>
