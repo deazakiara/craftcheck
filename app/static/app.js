@@ -178,12 +178,35 @@ async function refreshStatus() {
     dot.classList.remove("ready");
   }
   renderSplits(s.dataset);
+  renderSetup(s);
   $("#tlow").value = s.thresholds.t_low;
   $("#thigh").value = s.thresholds.t_high;
   updateThresholdOutputs();
   $("#admin-card").classList.toggle("hidden", !s.admin_required);
   return s;
 }
+
+// First-run checklist on the Inspect tab, driven by the real dataset and model state.
+const MIN_PER_CLASS = 3;
+function renderSetup(s) {
+  const c = s.dataset;
+  const tot = (lab) => c.train[lab] + c.val[lab] + c.test[lab];
+  const a = tot("acceptable"), d = tot("defective");
+  const hasData = a >= MIN_PER_CLASS && d >= MIN_PER_CLASS;
+  const hasModel = !!s.model;
+  $("#setup").classList.toggle("hidden", hasModel);
+  $("#verdict-wait").classList.toggle("hidden", !hasModel);
+  $("#step-data-sub").textContent = `${Math.min(a, MIN_PER_CLASS)}/${MIN_PER_CLASS} acceptable and ${Math.min(d, MIN_PER_CLASS)}/${MIN_PER_CLASS} defective. More is better.`;
+  const steps = [["#step-data", hasData], ["#step-train", hasModel], ["#step-inspect", false]];
+  const current = steps.findIndex(([, done]) => !done);
+  steps.forEach(([sel, done], i) => {
+    $(sel).classList.toggle("done", done);
+    $(sel).classList.toggle("current", i === current);
+  });
+  move("#bar-a", { width: Math.min(100, (a / MIN_PER_CLASS) * 100) + "%", duration: 600, ease: "out(3)" });
+  move("#bar-d", { width: Math.min(100, (d / MIN_PER_CLASS) * 100) + "%", duration: 600, delay: 80, ease: "out(3)" });
+}
+$$("[data-goto]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.goto)));
 
 function renderSplits(c) {
   const names = { train: "Train", val: "Validation", test: "Test" };
@@ -274,6 +297,7 @@ function renderMeter(p, lo, hi) {
 function renderResult(r) {
   const { t_low, t_high } = state.status.thresholds;
   $("#verdict-empty").classList.add("hidden");
+  $("#heat-hint").classList.remove("hidden");
   $("#result").classList.remove("hidden");
   const v = $("#verdict");
   v.textContent = zoneText[r.zone];
@@ -320,7 +344,7 @@ async function loadRecent() {
       <img src="/media/inspections/${i.filename}" alt="" loading="lazy" width="132" height="132">
       <figcaption class="meta"><span class="tag ${i.zone}">${shortZone[i.zone]}</span>
       <span>${(i.probability * 100).toFixed(0)}%${i.feedback_label ? " · labeled" : ""}</span></figcaption></figure>`).join("")
-    : `<p class="empty">Nothing inspected yet. Your last inspections show up here with their score.</p>`;
+    : `<p class="empty">Nothing inspected yet. Each inspection lands here with its score, so you can compare a batch at a glance.</p>`;
   move($$("#recent .thumb"), { opacity: [0, 1], y: [8, 0], duration: 300, delay: stag(30), ease: "out(3)" });
 }
 
@@ -598,7 +622,6 @@ $("#save-key").addEventListener("click", async () => {
   try {
     await refreshStatus();
     loadRecent(); loadReviewCount();
-    if (!state.status.model) setStatus($("#inspect-status"), "No model yet. Add photos in Dataset and train one first.");
   } catch (err) {
     $("#model-badge").textContent = "Server unreachable";
     setStatus($("#inspect-status"), "Cannot reach the server: " + err.message, "error");

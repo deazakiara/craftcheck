@@ -7,6 +7,9 @@
   <meta name="description" content="Photograph a printed sticker and CraftCheck estimates whether it has a visible defect.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v13l-9 9H6a2 2 0 0 1-2-2z' fill='%23111'/%3E%3Cpath d='M28 19h-7a2 2 0 0 0-2 2v7z' fill='%23d1d5db'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -57,6 +60,10 @@
   <main id="main">
     <!-- ================= INSPECT ================= -->
     <section id="tab-inspect" class="panel active" role="tabpanel" aria-labelledby="t-inspect">
+      <div class="intro">
+        <h1>Is this sticker<br>ready to pack?</h1>
+        <p>Snap one sticker. CraftCheck scores it for visible defects and tells you to pack it, check it, or reprint it.</p>
+      </div>
       <div class="inspect-grid">
         <div class="stage-col">
           <div class="stage" id="stage">
@@ -86,13 +93,23 @@
               </div>
             </div>
           </div>
-          <p class="hint" id="heat-hint">The heatmap shows where the model looked when it raised the score. It is a guide, not the exact outline of a defect.</p>
+          <p class="hint hidden" id="heat-hint">The heatmap shows where the model looked when it raised the score. It is a guide, not the exact outline of a defect.</p>
         </div>
 
         <aside class="verdict-col" aria-live="polite">
           <div class="verdict-card" id="verdict-card">
             <p class="eyebrow">Result</p>
-            <p class="verdict-empty" id="verdict-empty">No photo inspected yet. The score, a recommendation and a heatmap appear here.</p>
+            <div id="verdict-empty">
+              <div id="setup" class="setup hidden">
+                <p class="setup-lead">Before the first inspection, CraftCheck needs a model trained on your stickers.</p>
+                <ol class="steps">
+                  <li id="step-data"><span class="step-n">1</span><div><strong>Add example photos</strong><span class="step-sub" id="step-data-sub"></span><div class="step-bars"><span><i id="bar-a"></i></span><span><i id="bar-d"></i></span></div></div><button class="btn small" data-goto="dataset">Add photos</button></li>
+                  <li id="step-train"><span class="step-n">2</span><div><strong>Train a model</strong><span class="step-sub">Takes a few seconds on the server.</span></div><button class="btn small" data-goto="train">Train</button></li>
+                  <li id="step-inspect"><span class="step-n">3</span><div><strong>Inspect a sticker</strong><span class="step-sub">Photograph one sticker on the left.</span></div></li>
+                </ol>
+              </div>
+              <p class="verdict-wait hidden" id="verdict-wait">Waiting for a photo. You get a defect score, a recommendation and a heatmap of where the model looked.</p>
+            </div>
 
             <div id="result" class="hidden">
               <h2 class="verdict" id="verdict"></h2>
